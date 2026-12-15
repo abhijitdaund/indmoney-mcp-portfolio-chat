@@ -39,8 +39,8 @@ OAUTH_SCOPES = "portfolio:read market:read"
 EXIT_KEYWORDS = {"exit", "quit", "bye", ":q"}
 
 
-def build_gemini_declarations(mcp_tools) -> list[types.FunctionDeclaration]:
-  """Convert MCP tool schemas into Gemini FunctionDeclarations."""
+def build_model_declarations(mcp_tools) -> list[types.FunctionDeclaration]:
+  """Convert MCP tool schemas into Model FunctionDeclarations."""
   declarations = []
   for tool in mcp_tools:
     schema = tool.input_schema or {"type": "object", "properties": {}}
@@ -73,18 +73,18 @@ def extract_mcp_text(call_result) -> str:
   return "\n".join(parts) if parts else "(empty response)"
 
 
-def display_gemini_response(text: str) -> None:
+def display_model_response(text: str) -> None:
   if get_ipython() is not None:
     display(Markdown(text))
   else:
-    print(f"\nGemini: {text}\n", flush=True)
+    print(f"\nModel: {text}\n", flush=True)
 
 
 class OAuthFileStorage(TokenStorage):
   """Persist OAuth credentials outside the project with owner-only permissions."""
 
   def __init__(self) -> None:
-    config_dir = Path.home() / ".config" / "indmoney-gemini-chat"
+    config_dir = Path.home() / ".config" / "indmoney-mcp-portfolio-chat"
     config_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(config_dir, 0o700)
     self.path = config_dir / "oauth.json"
@@ -278,7 +278,7 @@ def create_oauth_provider() -> OAuthClientProvider:
   return OAuthClientProvider(
       server_url=INDMONEY_MCP_URL,
       client_metadata=OAuthClientMetadata(
-          client_name="INDmoney Gemini Chat",
+          client_name="INDmoney MCP Portfolio Chat",
           redirect_uris=[AnyUrl(OAUTH_REDIRECT_URI)],
           scope=OAUTH_SCOPES,
       ),
@@ -296,12 +296,12 @@ async def run_chat_loop(
   if not api_key or api_key == "your_gemini_api_key_here":
     raise RuntimeError("Set a valid GEMINI_API_KEY in .env or your environment.")
 
-  gemini_client = genai.Client(api_key=api_key)
+  client = genai.Client(api_key=api_key)
   history: list[types.Content] = []
 
   def emit_response(text: str) -> None:
     if response_handler is None:
-      display_gemini_response(text)
+      display_model_response(text)
     else:
       response_handler(text)
 
@@ -339,8 +339,8 @@ async def run_chat_loop(
         " stop.\n"
     )
 
-    gemini_tools: list[types.ToolUnion] = [
-        types.Tool(function_declarations=build_gemini_declarations(mcp_tools))
+    model_tools: list[types.ToolUnion] = [
+        types.Tool(function_declarations=build_model_declarations(mcp_tools))
     ]
 
     while True:
@@ -380,30 +380,30 @@ async def run_chat_loop(
           )
       )
 
-      gemini_turn = 0
+      model_turn = 0
       while True:
-        gemini_turn += 1
+        model_turn += 1
         print(
-            f"[Gemini] Sending request (turn {gemini_turn}); waiting for response...",
+            f"[Model] Sending request (turn {model_turn}); waiting for response...",
             flush=True,
         )
-        gemini_started = time.perf_counter()
-        response = gemini_client.models.generate_content(
+        model_started = time.perf_counter()
+        response = client.models.generate_content(
             model="gemini-2.5-flash",
             contents=history,
             config=types.GenerateContentConfig(
                 system_instruction=system_instruction,
-                tools=gemini_tools,
+                tools=model_tools,
                 temperature=0.2,
             ),
         )
-        gemini_elapsed = time.perf_counter() - gemini_started
+        model_elapsed = time.perf_counter() - model_started
 
         candidate = response.candidates[0] if response.candidates else None
         model_content = candidate.content if candidate is not None else None
         if model_content is None:
           emit_response(
-              response.text or "(Gemini returned no usable response)"
+              response.text or "(Model returned no usable response)"
           )
           break
 
@@ -416,14 +416,14 @@ async def run_chat_loop(
             and call.name is not None
         ]
         print(
-          f"[Gemini] Response received in {gemini_elapsed:.1f}s; "
+          f"[Model] Response received in {model_elapsed:.1f}s; "
           f"{len(function_calls)} tool call(s).",
           flush=True,
         )
 
         if not function_calls:
           emit_response(
-              response.text or "(Gemini returned no usable response)"
+              response.text or "(Model returned no usable response)"
           )
           break
 
@@ -460,4 +460,4 @@ async def run_chat_loop(
               )
           )
         history.append(types.Content(role="user", parts=tool_response_parts))
-        print("[Gemini] Sending MCP results back to Gemini...\n", flush=True)
+        print("[Model] Sending MCP results back to Model...\n", flush=True)

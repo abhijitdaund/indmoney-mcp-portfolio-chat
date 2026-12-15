@@ -1,5 +1,6 @@
 import asyncio
 from html import escape
+import traceback
 
 import ipywidgets as widgets
 from IPython import get_ipython
@@ -46,7 +47,7 @@ def create_chat_ui() -> widgets.VBox:
     status.value = "Connected to INDmoney MCP. Enter a message."
     send_button.disabled = False
     message = await prompt_queue.get()
-    status.value = "Gemini is processing your message..."
+    status.value = "Model is processing your message..."
     return message
 
   def show_response(text: str) -> None:
@@ -61,7 +62,7 @@ def create_chat_ui() -> widgets.VBox:
     output.append_display_data(Markdown(f"**You:** {message}"))
     query.value = ""
     send_button.disabled = True
-    status.value = "Gemini is processing your message..."
+    status.value = "Model is processing your message..."
     prompt_queue.put_nowait(message)
 
   def submit_from_text(_: widgets.Text) -> None:
@@ -82,10 +83,12 @@ def create_chat_ui() -> widgets.VBox:
 
     error = task.exception()
     if error is not None:
-      output.append_stderr(f"{type(error).__name__}: {error}\n")
+      error_traceback = "".join(traceback.format_exception(error))
+      output.append_stderr(error_traceback)
+      print(error_traceback, flush=True)
       status.value = (
           "<span style='color:#b00020'>Chat stopped: "
-          f"{escape(str(error))}</span>"
+          f"{escape(str(error))}. Full traceback is in the cell output.</span>"
       )
     else:
       status.value = "MCP connection closed."

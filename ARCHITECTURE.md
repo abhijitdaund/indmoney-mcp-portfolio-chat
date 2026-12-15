@@ -14,13 +14,13 @@ flowchart LR
     ui -->|run_chat_loop with input and response callbacks| engine
 
     engine -->|OAuth and MCP tool calls| indmoney[INDmoney MCP server]
-    engine -->|prompt and available tool schemas| gemini[Gemini API]
+    engine -->|prompt and available tool schemas| model[Model API]
 ```
 
 | File | Responsibility |
 | --- | --- |
 | [`main.py`](./main.py) | Terminal entry point. Starts the engine with terminal input and output. |
-| [`chat_engine.py`](./chat_engine.py) | Shared Gemini/MCP orchestration, conversation history, tool execution, and connection lifecycle. |
+| [`chat_engine.py`](./chat_engine.py) | Shared Model/MCP orchestration, conversation history, tool execution, and connection lifecycle. |
 | [`chat_ui.py`](./chat_ui.py) | Creates the notebook widgets, queues user messages, and renders responses as Markdown. |
 | [`chat.ipynb`](./chat.ipynb) | User-facing notebook entry point. Creates and displays the widget. |
 
@@ -32,7 +32,7 @@ sequenceDiagram
     participant NB as chat.ipynb
     participant UI as chat_ui.py
     participant Engine as chat_engine.py
-    participant Gemini
+    participant Model
     participant MCP as INDmoney MCP
 
     NB->>UI: create_chat_ui()
@@ -40,12 +40,12 @@ sequenceDiagram
     User->>UI: "Fetch my portfolio"
     UI->>UI: submit_message() puts query in queue
     Engine->>UI: next_prompt() returns queued query
-    Engine->>Gemini: generate_content(query + tool descriptions)
-    Gemini-->>Engine: Tool call (e.g. networth_snapshot)
+    Engine->>Model: generate_content(query + tool descriptions)
+    Model-->>Engine: Tool call (e.g. networth_snapshot)
     Engine->>MCP: session.call_tool(tool_name, arguments)
     MCP-->>Engine: Portfolio data
-    Engine->>Gemini: generate_content(tool result)
-    Gemini-->>Engine: Final portfolio summary
+    Engine->>Model: generate_content(tool result)
+    Model-->>Engine: Final portfolio summary
     Engine->>UI: show_response(summary)
     UI-->>User: Render summary as Markdown
 ```

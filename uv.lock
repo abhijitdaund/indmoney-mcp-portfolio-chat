@@ -491,7 +491,7 @@ wheels = [
 ]
 
 [[package]]
-name = "indmoney-gemini-chat"
+name = "indmoney-mcp-portfolio-chat"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
