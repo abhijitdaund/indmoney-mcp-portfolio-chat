@@ -42,7 +42,6 @@ class ChatModelConfigurationTests(unittest.TestCase):
     init_chat_model.assert_called_once_with(
         model="gemini-2.5-flash",
         model_provider="google_genai",
-        temperature=0.2,
         api_key="test-key",
     )
 
@@ -88,7 +87,6 @@ class ChatModelConfigurationTests(unittest.TestCase):
     init_chat_model.assert_called_once_with(
         model="provider-model",
         model_provider="openai",
-        temperature=0.2,
         api_key="provider-key",
     )
 
@@ -111,15 +109,50 @@ class ChatModelConfigurationTests(unittest.TestCase):
         ):
           chat_engine.create_chat_model()
 
-        init_chat_model.assert_called_once_with(
-            model=model_name,
-            model_provider=provider,
-            temperature=0.2,
-            api_key="provider-key",
-        )
+        expected_options: dict[str, Any] = {
+            "model": model_name,
+            "model_provider": provider,
+            "api_key": "provider-key",
+        }
+        if provider == "anthropic":
+          expected_options["temperature"] = 0.2
+        init_chat_model.assert_called_once_with(**expected_options)
 
 
 class LangChainToolTests(unittest.IsolatedAsyncioTestCase):
+  async def test_removes_empty_enum_from_tool_schema_and_preserves_choices(
+      self,
+  ) -> None:
+    session = FakeMcpSession(
+        result=SimpleNamespace(content=[SimpleNamespace(text="Portfolio result")])
+    )
+    mcp_tool = SimpleNamespace(
+        name="holdings",
+        description="Fetch holdings.",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "product_type": {
+                    "type": "string",
+                    "description": "Product type.",
+                    "enum": ["", "MF", "STOCK"],
+                }
+            },
+            "required": ["product_type"],
+        },
+    )
+
+    [tool] = chat_engine.build_mcp_tools(session, [mcp_tool])
+    result = await tool.ainvoke({"product_type": ""})
+
+    self.assertEqual(result, "Portfolio result")
+    self.assertNotIn("enum", tool.args["product_type"])
+    self.assertIn(
+        'Allowed values: "", "MF", "STOCK".',
+        tool.args["product_type"]["description"],
+    )
+    self.assertEqual(session.call_args, ("holdings", {"product_type": ""}))
+
   async def test_builds_tool_from_mcp_schema_and_returns_tool_text(self) -> None:
     session = FakeMcpSession(
         result=SimpleNamespace(
