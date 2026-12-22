@@ -5,15 +5,17 @@ It supports a terminal chat and a Jupyter notebook chat with Markdown-rendered
 responses. Both use the same chat engine and keep one MCP connection open for
 the conversation.
 
-> **Current model backend:** Google Gemini (`gemini-2.5-flash`). A
-> provider-neutral LangChain integration is not implemented yet.
+The model orchestration uses LangChain's chat-model and tool interfaces. Google
+Gemini is the default; OpenAI and Anthropic can also be selected. Other
+LangChain model providers can be integrated by installing their provider
+package and configuring the model.
 
 ## Requirements
 
 - Python 3.13
 - [uv](https://docs.astral.sh/uv/)
 - An INDmoney account with MCP access
-- A Google Gemini API key
+- API credentials for your selected model provider
 
 ## Setup
 
@@ -23,14 +25,31 @@ From the project directory:
 uv sync --locked
 ```
 
-Create a `.env` file in the project directory and add your key:
+Copy `.env.example` to `.env`. The default configuration uses Google Gemini:
 
 ```dotenv
-GEMINI_API_KEY=your_gemini_api_key_here
+MODEL_PROVIDER=google_genai
+GEMINI_MODEL_NAME=gemini-2.5-flash
+GEMINI_API_KEY=your_gemini_api_key
 ```
 
-Replace the placeholder with your key. `.env` is ignored by Git; do not commit
-or share it.
+`MODEL_PROVIDER` selects the provider-specific model and key settings:
+
+| `MODEL_PROVIDER` | Model variable | API key variable | Integration |
+| --- | --- | --- | --- |
+| `google_genai` | `GEMINI_MODEL_NAME` (defaults to `gemini-2.5-flash`) | `GEMINI_API_KEY` | Included |
+| `openai` | `OPENAI_MODEL_NAME` (defaults to `gpt-6.1-sol`) | `OPENAI_API_KEY` | `uv sync --extra openai --locked` |
+| `anthropic` | `ANTHROPIC_MODEL_NAME` (defaults to `claude-sonnet-4-6`) | `ANTHROPIC_API_KEY` | `uv sync --extra anthropic --locked` |
+
+Set the model and key variables for the provider you choose. Optional
+`MODEL_NAME` and `MODEL_API_KEY` values are generic fallbacks; provider-specific
+values take precedence. Existing `GEMINI_API_KEY` setups continue to work.
+`.env` is ignored by Git; do not commit or share it.
+
+Other LangChain provider IDs include `azure_openai`, `bedrock_converse`,
+`ollama`, `groq`, and `mistralai`. They require their corresponding LangChain
+integration package and provider credentials; set `MODEL_NAME` and, when
+applicable, `MODEL_API_KEY` for these providers.
 
 ## Run
 
@@ -52,9 +71,9 @@ On first use, the app may open an INDmoney authorization page. It requests
 
 ## Data and privacy
 
-The app sends prompts and portfolio data returned by INDmoney MCP tools to
-Google Gemini to generate answers. Run it only if you are comfortable with
-that data flow.
+The app sends prompts and portfolio data returned by INDmoney MCP tools to the
+selected model provider to generate answers. Run it only if you are comfortable
+with that data flow.
 
 ## Project layout
 
