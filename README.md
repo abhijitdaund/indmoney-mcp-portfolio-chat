@@ -25,6 +25,17 @@ From the project directory:
 uv sync --locked
 ```
 
+Enable the local pre-push test hook once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+The hook runs the test suite before each push and blocks the push if tests fail
+or `uv` is unavailable. Git hooks can be bypassed with `git push --no-verify`;
+use GitHub branch protection with required checks to prevent failing changes
+from being merged into protected branches.
+
 Copy `.env.example` to `.env`. The default configuration uses Google Gemini:
 
 ```dotenv
@@ -62,8 +73,9 @@ uv run main.py
 **Notebook UI**
 
 Open `chat.ipynb`, select the project’s Python 3.13 environment, and run its
-code cell once. Enter questions in the chat widget; use **Stop** to close the
-MCP session.
+chat cell once. Enter questions in the chat widget; use **Stop** to close the
+MCP session. Run the separate export cell when you want to save the visible
+conversation as a Markdown file under `chat_exports/`.
 
 On first use, the app may open an INDmoney authorization page. It requests
 `portfolio:read` and `market:read` scopes and stores OAuth credentials in
@@ -78,7 +90,14 @@ with that data flow.
 ## Project layout
 
 - `main.py` — terminal entry point
-- `chat_engine.py` — shared model and MCP orchestration
-- `chat_ui.py` — notebook chat widget
+- `portfolio_chat/config.py` — model provider configuration
+- `portfolio_chat/model_factory.py` — LangChain model construction
+- `portfolio_chat/mcp_auth.py` — INDmoney OAuth and credential storage
+- `portfolio_chat/mcp_client.py` — initialized MCP connection lifecycle
+- `portfolio_chat/mcp_tools.py` — MCP-to-LangChain tool adaptation
+- `portfolio_chat/chat_commands.py` — shared chat command handling
+- `portfolio_chat/chat_engine.py` — shared conversation and MCP orchestration
+- `portfolio_chat/chat_ui.py` — notebook chat widget
+- `portfolio_chat/chat_export.py` — notebook transcript export
 - `chat.ipynb` — notebook entry point
 - `ARCHITECTURE.md` — module and query-flow diagrams

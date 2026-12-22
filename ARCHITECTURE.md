@@ -7,21 +7,36 @@ There are two ways to start the chat. Both use the same chat engine.
 ```mermaid
 flowchart LR
     terminalUser[Terminal user] -->|uv run main.py| main[main.py]
-    main -->|asyncio.run run_chat_loop| engine[chat_engine.py]
+    main -->|asyncio.run run_chat_loop| engine[portfolio_chat/chat_engine.py]
 
     notebookUser[Notebook user] -->|Run the notebook cell| notebook[chat.ipynb]
-    notebook -->|create_chat_ui| ui[chat_ui.py]
+    notebook -->|create_chat_ui| ui[portfolio_chat/chat_ui.py]
+    notebook -->|export_chat| export[portfolio_chat/chat_export.py]
     ui -->|run_chat_loop with input and response callbacks| engine
 
-    engine -->|OAuth and MCP tool calls| indmoney[INDmoney MCP server]
+    engine -->|connected_mcp_session| client[portfolio_chat/mcp_client.py]
+    engine -->|command dispatch| commands[portfolio_chat/chat_commands.py]
+    engine -->|MCP tools| tools[portfolio_chat/mcp_tools.py]
+    client --> auth
+    client --> indmoney[INDmoney MCP server]
+    tools --> indmoney
     engine -->|prompt and available tool schemas| model[Model API]
+    engine -->|create_chat_model| modelFactory[portfolio_chat/model_factory.py]
+    modelFactory -->|provider configuration| config[portfolio_chat/config.py]
 ```
 
 | File | Responsibility |
 | --- | --- |
 | [`main.py`](./main.py) | Terminal entry point. Starts the engine with terminal input and output. |
-| [`chat_engine.py`](./chat_engine.py) | Shared Model/MCP orchestration, conversation history, tool execution, and connection lifecycle. |
-| [`chat_ui.py`](./chat_ui.py) | Creates the notebook widgets, queues user messages, and renders responses as Markdown. |
+| [`portfolio_chat/config.py`](./portfolio_chat/config.py) | Resolves provider-specific and generic model settings from the environment. |
+| [`portfolio_chat/model_factory.py`](./portfolio_chat/model_factory.py) | Creates the configured LangChain chat model. |
+| [`portfolio_chat/mcp_auth.py`](./portfolio_chat/mcp_auth.py) | Handles INDmoney OAuth and securely persists OAuth credentials. |
+| [`portfolio_chat/mcp_client.py`](./portfolio_chat/mcp_client.py) | Owns the initialized MCP connection lifecycle. |
+| [`portfolio_chat/mcp_tools.py`](./portfolio_chat/mcp_tools.py) | Adapts MCP tools and input schemas to LangChain tools. |
+| [`portfolio_chat/chat_commands.py`](./portfolio_chat/chat_commands.py) | Parses and handles `/tools`, `/reset`, and exit commands. |
+| [`portfolio_chat/chat_engine.py`](./portfolio_chat/chat_engine.py) | Coordinates conversation history, model/tool calls, and the MCP session. |
+| [`portfolio_chat/chat_ui.py`](./portfolio_chat/chat_ui.py) | Creates notebook widgets, queues user messages, and renders responses as Markdown. |
+| [`portfolio_chat/chat_export.py`](./portfolio_chat/chat_export.py) | Exports the notebook chat widget transcript to Markdown. |
 | [`chat.ipynb`](./chat.ipynb) | User-facing notebook entry point. Creates and displays the widget. |
 
 ## Example: “Fetch my portfolio”
@@ -30,8 +45,8 @@ flowchart LR
 sequenceDiagram
     actor User
     participant NB as chat.ipynb
-    participant UI as chat_ui.py
-    participant Engine as chat_engine.py
+    participant UI as portfolio_chat/chat_ui.py
+    participant Engine as portfolio_chat/chat_engine.py
     participant Model
     participant MCP as INDmoney MCP
 
@@ -50,10 +65,11 @@ sequenceDiagram
     UI-->>User: Render summary as Markdown
 ```
 
-The notebook creates one background chat task. The engine opens the MCP session
-once and keeps it open while it waits for questions, so tool calls and follow-up
-questions reuse that session. The cycle ends when the user presses **Stop**;
-the UI queues `exit`, and the engine closes the session.
+Each notebook widget owns its own background chat task and prompt queue. The
+engine obtains an initialized MCP session from `mcp_client.py` and keeps it open
+while it waits for questions, so tool calls and follow-up questions reuse that
+session. The cycle ends when the user presses **Stop**; the UI queues `exit`,
+and the connection context closes the session and its underlying transports.
 
 `main.py` is not part of this notebook flow; it starts the same engine for
 terminal input and output.
