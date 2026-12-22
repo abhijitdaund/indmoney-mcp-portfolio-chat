@@ -4,16 +4,24 @@ import os
 import tempfile
 import time
 import webbrowser
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
+from typing import Any, Protocol
 from urllib.parse import parse_qs, urlsplit
 
 import httpx2
 from dotenv import load_dotenv
-from google import genai
-from google.genai import types
 from IPython import get_ipython
 from IPython.display import Markdown, display
+from langchain.chat_models import init_chat_model
+from langchain_core.messages import (
+    AIMessage,
+    BaseMessage,
+    HumanMessage,
+    SystemMessage,
+    ToolMessage,
+)
+from langchain_core.tools import StructuredTool
 from mcp import ClientSession
 from mcp.client.auth import OAuthClientProvider, TokenStorage
 from mcp.client.streamable_http import StreamableHTTPError, streamable_http_client
@@ -38,27 +46,195 @@ OAUTH_REDIRECT_URI = (
 OAUTH_SCOPES = "portfolio:read market:read"
 EXIT_KEYWORDS = {"exit", "quit", "bye", ":q"}
 
+MODEL_PROVIDER_SETTINGS = {
+    "google_genai": {
+        "model_env": "GEMINI_MODEL_NAME",
+        "api_key_env": "GEMINI_API_KEY",
+        "default_model": "gemini-2.5-flash",
+    },
+    "openai": {
+        "model_env": "OPENAI_MODEL_NAME",
+        "api_key_env": "OPENAI_API_KEY",
+        "default_model": "gpt-6.1-sol",
+    },
+    "anthropic": {
+        "model_env": "ANTHROPIC_MODEL_NAME",
+        "api_key_env": "ANTHROPIC_API_KEY",
+        "default_model": "claude-sonnet-4-6",
+    },
+}
 
-def build_model_declarations(mcp_tools) -> list[types.FunctionDeclaration]:
-  """Convert MCP tool schemas into Model FunctionDeclarations."""
-  declarations = []
-  for tool in mcp_tools:
-    schema = tool.input_schema or {"type": "object", "properties": {}}
-    clean_schema = {
-        k: v
-        for k, v in schema.items()
-        if k in {"type", "properties", "required", "description"}
-    }
-    if "type" not in clean_schema:
-      clean_schema["type"] = "object"
-    declarations.append(
-        types.FunctionDeclaration(
-            name=tool.name,
-            description=tool.description or f"INDmoney MCP tool: {tool.name}",
-            parameters_json_schema=clean_schema,
+
+class MCPToolSession(Protocol):
+  async def call_tool(
+      self,
+      name: str,
+      arguments: dict[str, Any],
+  ) -> Any: ...
+
+
+def create_chat_model():
+  provider = os.environ.get("MODEL_PROVIDER", "google_genai").strip().lower()
+  if not provider:
+    raise RuntimeError("MODEL_PROVIDER must not be empty.")
+
+  provider_settings = MODEL_PROVIDER_SETTINGS.get(provider)
+  generic_model_name = os.environ.get("MODEL_NAME", "").strip()
+  generic_api_key = os.environ.get("MODEL_API_KEY", "").strip()
+  if provider_settings is None:
+    model_name = generic_model_name
+    api_key = generic_api_key
+  else:
+    model_env = provider_settings["model_env"]
+    api_key_env = provider_settings["api_key_env"]
+    model_name = (
+        os.environ.get(model_env, "").strip()
+        or generic_model_name
+        or provider_settings.get("default_model", "")
+    )
+    api_key = os.environ.get(api_key_env, "").strip() or generic_api_key
+
+  if not model_name:
+    if provider_settings is None:
+      raise RuntimeError(
+          f"Set MODEL_NAME for model provider {provider!r}."
+      )
+    raise RuntimeError(
+        f"Set {provider_settings['model_env']} or MODEL_NAME for provider "
+        f"{provider!r}."
+    )
+  if api_key in {"your_provider_api_key", "your_gemini_api_key_here"}:
+    raise RuntimeError("Replace the model API key placeholder with a valid key.")
+  model_options: dict[str, Any] = {
+      "model": model_name,
+      "model_provider": provider,
+      "temperature": 0.2,
+  }
+  if api_key:
+    model_options["api_key"] = api_key
+
+  try:
+    return init_chat_model(**model_options)
+  except ImportError as exc:
+    raise RuntimeError(
+        f"LangChain integration for model provider {provider!r} is not "
+        "installed. Add the provider's LangChain integration package."
+    ) from exc
+
+
+def build_mcp_tools(
+    session: MCPToolSession,
+    mcp_tools: list[Any],
+) -> list[StructuredTool]:
+  tools = []
+  for mcp_tool in mcp_tools:
+    name = mcp_tool.name
+    schema = dict(
+        mcp_tool.input_schema
+        or {"type": "object", "properties": {}}
+    )
+    schema.setdefault("type", "object")
+
+    def make_executor(tool_name: str) -> Callable[..., Awaitable[str]]:
+      async def execute(**arguments: Any) -> str:
+        print(f"[MCP] Calling {tool_name} with {arguments}...", flush=True)
+        tool_started = time.perf_counter()
+        try:
+          result = await session.call_tool(tool_name, arguments=arguments)
+          result_text = extract_mcp_text(result)
+          print(
+              f"[MCP] {tool_name} completed in "
+              f"{time.perf_counter() - tool_started:.1f}s "
+              f"({len(result_text)} characters).",
+              flush=True,
+          )
+          return result_text
+        except (
+            MCPError,
+            StreamableHTTPError,
+            TimeoutError,
+            ConnectionError,
+        ) as exc:
+          print(f"[MCP] {tool_name} failed: {exc}", flush=True)
+          return f"Tool error: {exc}"
+
+      return execute
+
+    tools.append(
+        StructuredTool.from_function(
+            coroutine=make_executor(name),
+            name=name,
+            description=mcp_tool.description or f"INDmoney MCP tool: {name}",
+            args_schema=schema,
         )
     )
-  return declarations
+  return tools
+
+
+def message_to_text(message: BaseMessage) -> str:
+  content = message.content
+  if isinstance(content, str):
+    return content
+  if isinstance(content, list):
+    text_parts = []
+    for block in content:
+      if isinstance(block, str):
+        text_parts.append(block)
+      elif isinstance(block, Mapping) and isinstance(block.get("text"), str):
+        text_parts.append(block["text"])
+    return "\n".join(text_parts)
+  return str(content)
+
+
+async def run_model_turn(
+    model: Any,
+    messages: list[BaseMessage],
+    tools_by_name: Mapping[str, Any],
+) -> str:
+  turn = 0
+  while True:
+    turn += 1
+    print(
+        f"[Model] Sending request (turn {turn}); waiting for response...",
+        flush=True,
+    )
+    started = time.perf_counter()
+    response = await model.ainvoke(messages)
+    elapsed = time.perf_counter() - started
+    messages.append(response)
+
+    tool_calls = response.tool_calls if isinstance(response, AIMessage) else []
+    print(
+        f"[Model] Response received in {elapsed:.1f}s; "
+        f"{len(tool_calls)} tool call(s).",
+        flush=True,
+    )
+    if not tool_calls:
+      return message_to_text(response)
+
+    for call in tool_calls:
+      name = call["name"]
+      call_id = call.get("id")
+      if not call_id:
+        raise RuntimeError(f"Model tool call {name!r} did not include an ID.")
+      tool = tools_by_name.get(name)
+      if tool is None:
+        result_text = f"Tool error: unknown MCP tool {name!r}."
+        print(f"[MCP] {result_text}", flush=True)
+      else:
+        arguments = call.get("args", {})
+        if not isinstance(arguments, dict):
+          raise TypeError(f"Arguments for MCP tool {name!r} must be an object.")
+        result_text = str(await tool.ainvoke(arguments))
+      messages.append(
+          ToolMessage(
+              content=result_text,
+              tool_call_id=call_id,
+              name=name,
+          )
+      )
+
+    print("[Model] Sending MCP results back to Model...\n", flush=True)
 
 
 def extract_mcp_text(call_result) -> str:
@@ -292,12 +468,7 @@ async def run_chat_loop(
     input_provider: Callable[[], Awaitable[str]] | None = None,
     response_handler: Callable[[str], None] | None = None,
 ) -> None:
-  api_key = os.environ.get("GEMINI_API_KEY")
-  if not api_key or api_key == "your_gemini_api_key_here":
-    raise RuntimeError("Set a valid GEMINI_API_KEY in .env or your environment.")
-
-  client = genai.Client(api_key=api_key)
-  history: list[types.Content] = []
+  model = create_chat_model()
 
   def emit_response(text: str) -> None:
     if response_handler is None:
@@ -312,6 +483,8 @@ async def run_chat_loop(
       "never invent holdings or prices."
   )
 
+  system_message = SystemMessage(content=system_instruction)
+  history: list[BaseMessage] = [system_message]
   print("Connecting to INDmoney MCP server...")
   oauth_provider = create_oauth_provider()
   async with (
@@ -339,9 +512,9 @@ async def run_chat_loop(
         " stop.\n"
     )
 
-    model_tools: list[types.ToolUnion] = [
-        types.Tool(function_declarations=build_model_declarations(mcp_tools))
-    ]
+    tools = build_mcp_tools(session, mcp_tools)
+    tools_by_name = {tool.name: tool for tool in tools}
+    model_with_tools = model.bind_tools(tools)
 
     while True:
       if input_provider is not None:
@@ -368,96 +541,15 @@ async def run_chat_loop(
         continue
 
       if lower == "/reset":
-        history.clear()
+        history[:] = [system_message]
         print("Conversation history cleared.\n")
         continue
 
       print("Processing your message...", flush=True)
-      history.append(
-          types.Content(
-              role="user",
-              parts=[types.Part.from_text(text=user_input)],
-          )
+      history.append(HumanMessage(content=user_input))
+      response_text = await run_model_turn(
+          model_with_tools,
+          history,
+          tools_by_name,
       )
-
-      model_turn = 0
-      while True:
-        model_turn += 1
-        print(
-            f"[Model] Sending request (turn {model_turn}); waiting for response...",
-            flush=True,
-        )
-        model_started = time.perf_counter()
-        response = client.models.generate_content(
-            model="gemini-2.5-flash",
-            contents=history,
-            config=types.GenerateContentConfig(
-                system_instruction=system_instruction,
-                tools=model_tools,
-                temperature=0.2,
-            ),
-        )
-        model_elapsed = time.perf_counter() - model_started
-
-        candidate = response.candidates[0] if response.candidates else None
-        model_content = candidate.content if candidate is not None else None
-        if model_content is None:
-          emit_response(
-              response.text or "(Model returned no usable response)"
-          )
-          break
-
-        history.append(model_content)
-
-        function_calls = [
-            call
-            for part in (model_content.parts or [])
-            if (call := getattr(part, "function_call", None)) is not None
-            and call.name is not None
-        ]
-        print(
-          f"[Model] Response received in {model_elapsed:.1f}s; "
-          f"{len(function_calls)} tool call(s).",
-          flush=True,
-        )
-
-        if not function_calls:
-          emit_response(
-              response.text or "(Model returned no usable response)"
-          )
-          break
-
-        tool_response_parts = []
-        for call in function_calls:
-          name = call.name
-          if name is None:
-            continue
-          args = dict(call.args) if call.args else {}
-          print(f"[MCP] Calling {name} with {args}...", flush=True)
-          tool_started = time.perf_counter()
-          try:
-            mcp_result = await session.call_tool(name, arguments=args)
-            result_text = extract_mcp_text(mcp_result)
-            print(
-                f"[MCP] {name} completed in "
-                f"{time.perf_counter() - tool_started:.1f}s "
-                f"({len(result_text)} characters).",
-                flush=True,
-            )
-          except (
-              MCPError,
-              StreamableHTTPError,
-              TimeoutError,
-              ConnectionError,
-          ) as exc:
-            result_text = f"Tool error: {exc}"
-            print(f"[MCP] {name} failed: {exc}", flush=True)
-
-          tool_response_parts.append(
-              types.Part.from_function_response(
-                  name=name,
-                  response={"result": result_text},
-              )
-          )
-        history.append(types.Content(role="user", parts=tool_response_parts))
-        print("[Model] Sending MCP results back to Model...\n", flush=True)
+      emit_response(response_text or "(Model returned no usable response)")

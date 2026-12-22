@@ -40,11 +40,11 @@ sequenceDiagram
     User->>UI: "Fetch my portfolio"
     UI->>UI: submit_message() puts query in queue
     Engine->>UI: next_prompt() returns queued query
-    Engine->>Model: generate_content(query + tool descriptions)
+    Engine->>Model: ainvoke(messages + bound MCP tools)
     Model-->>Engine: Tool call (e.g. networth_snapshot)
     Engine->>MCP: session.call_tool(tool_name, arguments)
     MCP-->>Engine: Portfolio data
-    Engine->>Model: generate_content(tool result)
+    Engine->>Model: ainvoke(messages + tool result)
     Model-->>Engine: Final portfolio summary
     Engine->>UI: show_response(summary)
     UI-->>User: Render summary as Markdown
