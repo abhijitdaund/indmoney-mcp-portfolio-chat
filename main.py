@@ -1,6 +1,6 @@
 import asyncio
 
-from chat_engine import run_chat_loop
+from portfolio_chat.chat_engine import run_chat_loop
 
 
 if __name__ == "__main__":

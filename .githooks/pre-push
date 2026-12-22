@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+
+repo_root=$(git rev-parse --show-toplevel)
+cd "$repo_root"
+
+if ! command -v uv >/dev/null 2>&1; then
+  echo "uv is required to run the pre-push test suite; push blocked." >&2
+  exit 1
+fi
+
+echo "Running tests before push..."
+uv run --locked python -m unittest discover -s tests -v
