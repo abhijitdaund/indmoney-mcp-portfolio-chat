@@ -61,6 +61,7 @@ MODEL_PROVIDER_SETTINGS = {
         "model_env": "ANTHROPIC_MODEL_NAME",
         "api_key_env": "ANTHROPIC_API_KEY",
         "default_model": "claude-sonnet-4-6",
+        "temperature": 0.2,
     },
 }
 
@@ -108,12 +109,14 @@ def create_chat_model():
   model_options: dict[str, Any] = {
       "model": model_name,
       "model_provider": provider,
-      "temperature": 0.2,
   }
+  if provider_settings is not None and "temperature" in provider_settings:
+    model_options["temperature"] = provider_settings["temperature"]
   if api_key:
     model_options["api_key"] = api_key
 
   try:
+    print(f"Initializing chat model {model_name!r} from provider {provider!r}... with temperature {model_options.get('temperature')}", flush=True)
     return init_chat_model(**model_options)
   except ImportError as exc:
     raise RuntimeError(
@@ -129,9 +132,8 @@ def build_mcp_tools(
   tools = []
   for mcp_tool in mcp_tools:
     name = mcp_tool.name
-    schema = dict(
-        mcp_tool.input_schema
-        or {"type": "object", "properties": {}}
+    schema = _normalize_tool_schema(
+        dict(mcp_tool.input_schema or {"type": "object", "properties": {}})
     )
     schema.setdefault("type", "object")
 
@@ -169,6 +171,29 @@ def build_mcp_tools(
         )
     )
   return tools
+
+
+def _normalize_tool_schema(schema: Any) -> Any:
+  if isinstance(schema, dict):
+    normalized = {
+        key: _normalize_tool_schema(value)
+        for key, value in schema.items()
+    }
+    enum_values = normalized.get("enum")
+    if isinstance(enum_values, list) and "" in enum_values:
+      normalized.pop("enum")
+      allowed_values = ", ".join(json.dumps(value) for value in enum_values)
+      enum_description = f"Allowed values: {allowed_values}."
+      description = normalized.get("description")
+      normalized["description"] = (
+          f"{description} {enum_description}"
+          if isinstance(description, str) and description
+          else enum_description
+      )
+    return normalized
+  if isinstance(schema, list):
+    return [_normalize_tool_schema(value) for value in schema]
+  return schema
 
 
 def message_to_text(message: BaseMessage) -> str:
