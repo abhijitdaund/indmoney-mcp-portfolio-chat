@@ -27,9 +27,10 @@ def export_chat(
     elif item.get("output_type") == "stream":
       parts.append(item.get("text", ""))
 
-  export_directory = Path(export_dir)
+  export_time = datetime.now()
+  export_directory = Path(export_dir) / export_time.strftime("%Y-%m-%d")
   export_directory.mkdir(parents=True, exist_ok=True)
-  filename = f"chat-export-{datetime.now():%Y%m%d-%H%M%S}.md"
+  filename = f"chat-export-{export_time:%Y%m%d-%H%M%S}.md"
   export_path = export_directory / filename
   export_path.write_text("\n\n---\n\n".join(parts), encoding="utf-8")
   print(f"Saved to: {export_path.resolve()}")
