@@ -13,6 +13,7 @@ flowchart LR
     notebook -->|create_chat_ui| ui[portfolio_chat/chat_ui.py]
     notebook -->|export_chat| export[portfolio_chat/chat_export.py]
     ui -->|run_chat_loop with input and response callbacks| engine
+    notebookUser -->|Prompt and optional .md transcripts| ui
 
     engine -->|connected_mcp_session| client[portfolio_chat/mcp_client.py]
     engine -->|command dispatch| commands[portfolio_chat/chat_commands.py]
@@ -35,8 +36,8 @@ flowchart LR
 | [`portfolio_chat/mcp_tools.py`](./portfolio_chat/mcp_tools.py) | Adapts MCP tools and input schemas to LangChain tools. |
 | [`portfolio_chat/chat_commands.py`](./portfolio_chat/chat_commands.py) | Parses and handles `/tools`, `/reset`, and exit commands. |
 | [`portfolio_chat/chat_engine.py`](./portfolio_chat/chat_engine.py) | Coordinates conversation history, model/tool calls, and the MCP session. |
-| [`portfolio_chat/chat_ui.py`](./portfolio_chat/chat_ui.py) | Creates notebook widgets, queues user messages, and renders responses as Markdown. |
-| [`portfolio_chat/chat_export.py`](./portfolio_chat/chat_export.py) | Exports the notebook chat widget transcript to Markdown. |
+| [`portfolio_chat/chat_ui.py`](./portfolio_chat/chat_ui.py) | Creates notebook widgets, accumulates transcript uploads across selections, lists and removes selected files, validates and attaches Markdown transcripts to user prompts, queues messages, and renders responses as Markdown. |
+| [`portfolio_chat/chat_export.py`](./portfolio_chat/chat_export.py) | Exports the notebook chat widget transcript to Markdown and provides the optional label/skip prompt. |
 | [`chat.ipynb`](./chat.ipynb) | User-facing notebook entry point. Creates and displays the widget. |
 
 ## Example: “Fetch my portfolio”
@@ -52,9 +53,12 @@ sequenceDiagram
 
     NB->>UI: create_chat_ui()
     UI->>Engine: run_chat_loop(next_prompt, show_response)
+    User->>UI: Select optional .md transcripts
+    UI->>User: Show filenames with per-file remove controls
     User->>UI: "Fetch my portfolio"
-    UI->>UI: submit_message() puts query in queue
-    Engine->>UI: next_prompt() returns queued query
+    UI->>UI: Validate and decode transcripts
+    UI->>UI: Queue prompt with transcript context
+    Engine->>UI: next_prompt() returns queued message
     Engine->>Model: ainvoke(messages + bound MCP tools)
     Model-->>Engine: Tool call (e.g. networth_snapshot)
     Engine->>MCP: session.call_tool(tool_name, arguments)
@@ -65,6 +69,10 @@ sequenceDiagram
     UI-->>User: Render summary as Markdown
 ```
 
+Uploaded transcript contents are included with that user message and remain in
+the in-memory conversation history for follow-up turns. They are not written to
+disk by the chat UI.
+
 Each notebook widget owns its own background chat task and prompt queue. The
 engine obtains an initialized MCP session from `mcp_client.py` and keeps it open
 while it waits for questions, so tool calls and follow-up questions reuse that
@@ -73,3 +81,7 @@ and the connection context closes the session and its underlying transports.
 
 `main.py` is not part of this notebook flow; it starts the same engine for
 terminal input and output.
+
+The notebook export cell displays a prompt for an optional filename label.
+**Export** appends the label to the timestamped filename; **Skip label** or an
+empty label exports without a suffix.
