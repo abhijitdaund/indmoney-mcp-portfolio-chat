@@ -73,9 +73,17 @@ uv run main.py
 **Notebook UI**
 
 Open `chat.ipynb`, select the project’s Python 3.13 environment, and run its
-chat cell once. Enter questions in the chat widget; use **Stop** to close the
-MCP session. Run the separate export cell when you want to save the visible
-conversation as a Markdown file under `chat_exports/YYYY-MM-DD/`.
+chat cell once. You can attach one or more `.md` conversation transcripts at
+once or add them in separate selections; each selection is added to the pending
+list. Filenames appear below the upload control, where you can remove files
+before sending. Type or paste a message, then click **Send**; changing focus
+does not submit it. Responses are selectable and copyable. Transcript contents
+are retained in the conversation history as context for follow-up questions.
+Use **Stop** to close the MCP session. Run the separate export cell when you
+want to save the visible conversation as a Markdown file under
+`chat_exports/YYYY-MM-DD/`. The cell asks for an optional filename label:
+click **Export** to include it, or **Skip label** to export without one. An
+empty label also adds no suffix.
 
 On first use, the app may open an INDmoney authorization page. It requests
 `portfolio:read` and `market:read` scopes and stores OAuth credentials in
