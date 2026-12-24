@@ -33,6 +33,8 @@ class ModelSettingsTests(unittest.TestCase):
     self.assertIsNone(settings.temperature)
 
   def test_unknown_provider_requires_a_generic_model_name(self) -> None:
-    with patch.dict(os.environ, {"MODEL_PROVIDER": "ollama"}, clear=True):
-      with self.assertRaisesRegex(RuntimeError, "Set MODEL_NAME"):
-        load_model_settings()
+    with (
+        patch.dict(os.environ, {"MODEL_PROVIDER": "ollama"}, clear=True),
+        self.assertRaisesRegex(RuntimeError, "Set MODEL_NAME"),
+    ):
+      load_model_settings()

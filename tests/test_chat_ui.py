@@ -1,15 +1,15 @@
 import asyncio
-from collections.abc import Awaitable, Callable
-from datetime import datetime, timezone
-from typing import Any
 import unittest
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
+from typing import Any
 from unittest.mock import patch
 
 import ipywidgets as widgets
 
 from portfolio_chat.chat_ui import (
-    ChatUIController,
-    build_prompt_with_transcripts,
+  ChatUIController,
+  build_prompt_with_transcripts,
 )
 
 
@@ -19,7 +19,7 @@ def make_uploaded_file(name: str, text: str) -> dict[str, Any]:
       "name": name,
       "type": "text/markdown",
       "size": len(content),
-      "last_modified": datetime(2026, 1, 1, tzinfo=timezone.utc),
+      "last_modified": datetime(2026, 1, 1, tzinfo=UTC),
       "content": content,
   }
 
@@ -63,9 +63,11 @@ class ChatUIControllerTests(unittest.IsolatedAsyncioTestCase):
   def test_requires_an_ipython_session(self) -> None:
     from portfolio_chat.chat_ui import create_chat_ui
 
-    with patch("portfolio_chat.chat_ui.get_ipython", return_value=None):
-      with self.assertRaisesRegex(RuntimeError, "from a Jupyter notebook"):
-        create_chat_ui()
+    with (
+        patch("portfolio_chat.chat_ui.get_ipython", return_value=None),
+        self.assertRaisesRegex(RuntimeError, "from a Jupyter notebook"),
+    ):
+      create_chat_ui()
 
   async def test_submit_queues_transcripts_and_clears_upload(self) -> None:
     received_prompts: list[str] = []
