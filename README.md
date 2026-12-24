@@ -75,7 +75,7 @@ uv run main.py
 Open `chat.ipynb`, select the project’s Python 3.13 environment, and run its
 chat cell once. Enter questions in the chat widget; use **Stop** to close the
 MCP session. Run the separate export cell when you want to save the visible
-conversation as a Markdown file under `chat_exports/`.
+conversation as a Markdown file under `chat_exports/YYYY-MM-DD/`.
 
 On first use, the app may open an INDmoney authorization page. It requests
 `portfolio:read` and `market:read` scopes and stores OAuth credentials in
