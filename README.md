@@ -77,8 +77,10 @@ chat cell once. You can attach one or more `.md` conversation transcripts at
 once or add them in separate selections; each selection is added to the pending
 list. Filenames appear below the upload control, where you can remove files
 before sending. Type or paste a message, then click **Send**; changing focus
-does not submit it. Responses are selectable and copyable. Transcript contents
-are retained in the conversation history as context for follow-up questions.
+does not submit it. The multiline message box spans the chat width, with
+**Send** and **Stop** below it. Responses are selectable and copyable.
+Transcript contents are retained in the conversation history as context for
+follow-up questions.
 Use **Stop** to close the MCP session. Run the separate export cell when you
 want to save the visible conversation as a Markdown file under
 `chat_exports/YYYY-MM-DD/`. The cell asks for an optional filename label:

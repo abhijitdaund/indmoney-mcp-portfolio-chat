@@ -85,7 +85,7 @@ class ChatUIController:
         description="You:",
         placeholder="Type or paste a message, then click Send",
         layout=widgets.Layout(
-            flex="1 1 auto",
+            width="100%",
             height="100px",
             min_height="100px",
         ),
@@ -104,7 +104,15 @@ class ChatUIController:
             self.output,
             self.transcript_upload,
             self.transcript_list,
-            widgets.HBox([self.query, self.send_button, self.stop_button]),
+            widgets.VBox(
+                [
+                    self.query,
+                    widgets.HBox(
+                        [self.send_button, self.stop_button],
+                        layout=widgets.Layout(justify_content="flex-end"),
+                    ),
+                ]
+            ),
         ]
     )
 

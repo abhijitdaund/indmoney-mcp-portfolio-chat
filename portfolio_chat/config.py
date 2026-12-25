@@ -27,6 +27,7 @@ MODEL_PROVIDER_SETTINGS = {
         model_env="GEMINI_MODEL_NAME",
         api_key_env="GEMINI_API_KEY",
         default_model="gemini-2.5-flash",
+        temperature=0.4,
     ),
     "openai": ModelProviderSettings(
         model_env="OPENAI_MODEL_NAME",

@@ -65,6 +65,19 @@ def create_export_dialog(
       description="Label:",
       placeholder="Optional, e.g. us_stock",
       continuous_update=True,
+      layout=widgets.Layout(width="100%"),
+  )
+  label_input.add_class("chat-export-label-input")
+  selection_styles = widgets.HTML(
+      value=(
+          "<style>"
+          ".chat-export-label-input, .chat-export-label-input * {"
+          "user-select: text !important;"
+          "-webkit-user-select: text !important;"
+          "}"
+          "</style>"
+      ),
+      layout=widgets.Layout(height="0px", overflow="hidden"),
   )
   export_button = widgets.Button(
       description="Export",
@@ -93,6 +106,7 @@ def create_export_dialog(
 
   return widgets.VBox(
       [
+          selection_styles,
           widgets.HTML("<b>Optional label for the export filename</b>"),
           label_input,
           widgets.HBox([export_button, skip_button]),
