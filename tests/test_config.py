@@ -13,7 +13,7 @@ class ModelSettingsTests(unittest.TestCase):
     self.assertEqual(settings.provider, "google_genai")
     self.assertEqual(settings.model, "gemini-2.5-flash")
     self.assertIsNone(settings.api_key)
-    self.assertIsNone(settings.temperature)
+    self.assertIsNotNone(settings.temperature)
 
   def test_unknown_provider_uses_generic_model_and_key(self) -> None:
     with patch.dict(

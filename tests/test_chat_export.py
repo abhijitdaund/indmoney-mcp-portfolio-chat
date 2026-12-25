@@ -90,8 +90,12 @@ class ChatExportTests(unittest.TestCase):
           chat_widget,
           export_root / "labeled",
       )
-      label_input = labeled_prompt.children[1]
-      export_button = labeled_prompt.children[2].children[0]
+      label_input = labeled_prompt.children[2]
+      export_button = labeled_prompt.children[3].children[0]
+      self.assertIn(
+          "chat-export-label-input",
+          labeled_prompt.children[0].value,
+      )
       label_input.value = "us_stock"
       with contextlib.redirect_stdout(io.StringIO()):
         export_button.click()
@@ -103,14 +107,14 @@ class ChatExportTests(unittest.TestCase):
           / "chat-export-20261224-170949_us_stock.md"
       )
       self.assertTrue(labeled_path.is_file())
-      self.assertIn("Saved to:", labeled_prompt.children[3].value)
+      self.assertIn("Saved to:", labeled_prompt.children[4].value)
 
       skipped_prompt = create_export_dialog(
           chat_widget,
           export_root / "skipped",
       )
-      skipped_prompt.children[1].value = "ignored_label"
-      skip_button = skipped_prompt.children[2].children[1]
+      skipped_prompt.children[2].value = "ignored_label"
+      skip_button = skipped_prompt.children[3].children[1]
       with contextlib.redirect_stdout(io.StringIO()):
         skip_button.click()
 
@@ -121,4 +125,4 @@ class ChatExportTests(unittest.TestCase):
           / "chat-export-20261224-170949.md"
       )
       self.assertTrue(skipped_path.is_file())
-      self.assertIn("Saved to:", skipped_prompt.children[3].value)
+      self.assertIn("Saved to:", skipped_prompt.children[4].value)

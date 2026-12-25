@@ -27,13 +27,15 @@ class ModelFactoryTests(unittest.TestCase):
         model="gemini-2.5-flash",
         model_provider="google_genai",
         api_key="test-key",
+        temperature=0.4
     )
 
   @patch("portfolio_chat.model_factory.init_chat_model")
   def test_rejects_empty_provider(self, init_chat_model: MagicMock) -> None:
-    with patch.dict(os.environ, {"MODEL_PROVIDER": "  "}, clear=True):
-      with self.assertRaisesRegex(RuntimeError, "must not be empty"):
-        create_chat_model()
+    with patch.dict(os.environ, {"MODEL_PROVIDER": "  "}, clear=True), self.assertRaisesRegex(
+        RuntimeError, "must not be empty"
+    ):
+      create_chat_model()
     init_chat_model.assert_not_called()
 
   @patch("portfolio_chat.model_factory.init_chat_model")
@@ -45,9 +47,8 @@ class ModelFactoryTests(unittest.TestCase):
         os.environ,
         {"MODEL_API_KEY": "your_provider_api_key"},
         clear=True,
-    ):
-      with self.assertRaisesRegex(RuntimeError, "placeholder"):
-        create_chat_model()
+    ), self.assertRaisesRegex(RuntimeError, "placeholder"):
+      create_chat_model()
     init_chat_model.assert_not_called()
 
   @patch("portfolio_chat.model_factory.init_chat_model")

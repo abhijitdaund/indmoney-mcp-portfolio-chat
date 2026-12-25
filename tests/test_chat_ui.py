@@ -91,7 +91,15 @@ class ChatUIControllerTests(unittest.IsolatedAsyncioTestCase):
       self.assertIsInstance(controller.query, widgets.Textarea)
       self.assertEqual(controller.query.rows, 4)
       self.assertEqual(controller.query.layout.height, "100px")
+      self.assertEqual(controller.query.layout.width, "100%")
       self.assertIn("user-select: text", controller.selection_styles.value)
+      input_section = controller.widget.children[-1]
+      self.assertIsInstance(input_section, widgets.VBox)
+      self.assertIs(input_section.children[0], controller.query)
+      self.assertEqual(
+          input_section.children[1].children,
+          (controller.send_button, controller.stop_button),
+      )
       controller.transcript_upload.value = (
           make_uploaded_file("prior-chat.md", "Previous topic"),
       )
